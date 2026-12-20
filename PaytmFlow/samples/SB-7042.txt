@@ -1,0 +1,7 @@
+FICTIONAL DEMONSTRATION ONLY
+Shipping bill number: SB-7042
+Invoice number: INV-042
+Buyer: Meridian Home LLC
+Destination: Dubai, United Arab Emirates
+Currency: USD
+FOB value: 1200.00

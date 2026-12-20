@@ -1,0 +1,4 @@
+ref,payer,gross,fee,net,currency,message
+TX-74,Meridian Home LLC,300.00,0.00,300.00,USD,TX-74 covers the indigo runners. This is the first instalment.
+TX-75,Meridian Home LLC,1200.00,,1165.00,USD,TX-75 covers the yellow cushions.
+TX-76,Meridian Home LLC,865.00,0.00,865.00,USD,TX-76 covers the indigo runners.

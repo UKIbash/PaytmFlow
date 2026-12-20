@@ -1,0 +1,5 @@
+.flow-env/
+PaytmFlow/.venv/
+PaytmFlow/**/__pycache__/
+PaytmFlow/.env
+.flow-data/
