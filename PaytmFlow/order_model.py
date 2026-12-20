@@ -64,7 +64,10 @@ _DIVERSION = re.compile(
 _THIRD_PARTY = re.compile(
     r"\b(?:parent (?:company|firm)|third[ -]?party|sister (?:company|concern)|on behalf of|"
     r"(?:our |an? )?(?:subsidiary|affiliate)|group company|another company|someone else|"
-    r"payment (?:will be |is )?made by|funds (?:will )?come from|paid on behalf)\b",re.I)
+    # A complete date ending the clause after "made by" is a deadline.
+    # Names and mixed date/company clauses must still trigger payer review.
+    r"payment (?:will be |is )?made by(?![ \t]+"+DAY+r"[ \t]*(?:[.!;](?=\s|$)|\r?\n|$))|"
+    r"funds (?:will )?come from|paid on behalf)\b",re.I)
 _NON_PIECE = re.compile(
     r"\b\d+(?:[.,]\d+)?\s*(?:dozens?|pairs?|packs?|boxes|box|cartons?|sets?|cases?|"
     r"lots?|bags?|bundles?|rolls?|bales?|pallets?|crates?|kilograms?|kg[s]?|grams?|"

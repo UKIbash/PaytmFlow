@@ -44,3 +44,6 @@
  .ptSplit small{font-size:11px}
  .ptPanel .actions .primary{flex-basis:100%}
 }
+.ptTrace{display:flex;flex-wrap:wrap;justify-content:space-between;color:#38557b;font-size:12px;padding-bottom:11px;border-bottom:1px solid var(--edge)}
+.ptPanel .ptCases{gap:6px}
+.ptPanel .ptCases button{padding-inline:10px}

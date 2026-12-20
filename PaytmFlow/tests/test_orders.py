@@ -55,6 +55,18 @@ class Orders(unittest.TestCase):
             check=self.review(r)
             self.assertTrue(check['ready'],check['issues'])
             self.assertGreater(check['similarity'],.52)
+    def test_dictated_deadline_is_not_a_payer(self):
+        message = ('Meera ji, we need 100 yellow cushion covers.\nTotal USD 1,200.\n'
+                   'Buyer: Meridian Home LLC\nPayer: Meridian Home LLC\nInvoice INV-042\n'
+                   'Full payment will be made by 2027-01-15.\nSeller will bear bank charges.')
+        for deadline in ['2027-01-15', '15 January 2027']:
+            result = self.review(self.read(message.replace('2027-01-15', deadline)))
+            self.assertTrue(result['ready'], result['issues'])
+        for changed in ['Meridian Holdings Inc', '2027-01-15 by Meridian Holdings Inc',
+                        '2027-01-15. Another payment is made by Other Corp']:
+            result = self.review(self.read(message.replace('2027-01-15', changed)))
+            self.assertFalse(result['ready'])
+            self.assertTrue(any('third party' in issue for issue in result['issues']))
     def test_unknowns(self):
         for message in ['100 yellow cushion covers',EXAMPLE.split('The seller')[0],EXAMPLE.replace('USD 1,200',''),EXAMPLE.replace('2027-01-15','next Friday'),EXAMPLE.replace('Payment will come from Meridian Home LLC.',''),EXAMPLE.replace('USD 1,200','$1,200'),EXAMPLE.replace('Full payment','50% advance')]:
             check=self.review(self.read(message))

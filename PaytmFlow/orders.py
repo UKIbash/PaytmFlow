@@ -116,7 +116,7 @@ def attachment(s):
     when=model.PRACTICE_DATE if s['practice'] else date.today()
     hold=''
     if s.get('payout'):
-        hold='Paytm payout evidence is attached. Review the deposit and ledger before requesting any balance.'
+        hold=('Paytm payout disputed. Review the statements with the provider and bank before changing any allocations.' if s['payout'].get('dispute') else 'Paytm payout evidence is attached. Review the deposit and ledger before requesting any balance.')
     elif any(involves(c) for c in records):
         hold='Receipt evidence exists for this order or invoice. Check the ledger before requesting any balance.'
     elif s['schedule'][0]['due']<when.isoformat():
@@ -153,6 +153,8 @@ def pdf_order(s):
         pdf.row('Payout / UTR',p['payout']+' / '+p['utr'])
         pdf.row('Transaction / net share',p['matched']['txnId']+' / '+fmt(p['matched']['net'],'INR'))
         pdf.row('Attached UTC',p['at'])
+        for event in p.get('events',[]):
+            pdf.row('Hold for review' if event['action']=='flag' else 'Merchant rechecked original',event['at']+' / '+event['reason'])
         pdf.row('Settlement CSV SHA-256',p['files'][0])
         pdf.row('Bank CSV SHA-256',p['files'][1])
         pdf.row('Review only. This does not confirm receipt allocation or export closure.')

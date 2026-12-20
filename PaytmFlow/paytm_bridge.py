@@ -6,7 +6,7 @@ import json
 from flask import g, jsonify, request, send_file, abort
 import orders, vault, paytm_status as pg
 from paper import Sheet
-from decision import cents, fmt
+from decision import cents, fmt, ident
 
 SETTLEMENT=('mid','orderId','transactionId','payoutId','utrNo','transactionType','status','amount','commission','gst','settledAmount','currency')
 CREDIT=('utrNo','amount','currency')
@@ -53,16 +53,16 @@ def reconcile(settlement,bank,merchant,reference='',expected=None):
     if not deposited:hold('Verify the posted bank credit before reviewing this payout.')
     if credit['utrNo']!=first['utrNo']:hold('The bank UTR differs from the payout UTR. Ask the bank to identify the deposit.')
     for n,r in enumerate(rows,2):
-        if not all(pg.identifier(r[k]) for k in SETTLEMENT[:7]):raise ValueError('Check identifiers and status codes on row '+str(n)+'.')
+        if not all(pg.identifier(r[k]) and ident(r[k]) for k in SETTLEMENT[:7]):raise ValueError('Check identifiers and status codes on row '+str(n)+'.')
         if r['mid']!=merchant:hold('Merchant ID differs. Separate the merchant reports and check the original account.')
         if (r['payoutId'],r['utrNo'])!=(first['payoutId'],first['utrNo']):hold('Mixed payout references. Use one payout and UTR per review.')
         if r['transactionType']!='ACQUIRING' or r['status']!='SUCCESS':
             hold('This payout contains an adjustment or non-final transaction. Review refunds, chargebacks and pending items separately.')
         tx=r['transactionId'];ref=r['orderId']
-        if tx in txns or ref in refs:
+        if ident(tx) in txns or ident(ref) in refs:
             hold('Repeated transaction or order. Check the original report for duplicates and split captures.')
             continue
-        txns.add(tx);refs.add(ref)
+        txns.add(ident(tx));refs.add(ident(ref))
         gross,fee,gst,net=[pg.paise(r[k]) for k in ('amount','commission','gst','settledAmount')]
         if not gross or not net or gross-fee-gst!=net:
             hold('Row '+str(n)+' does not balance. Check deductions against the settlement statement.')
@@ -79,20 +79,41 @@ def reconcile(settlement,bank,merchant,reference='',expected=None):
                 payout=first['payoutId'],utr=first['utrNo'],bankUtr=credit['utrNo'],mid=merchant,issues=reasons,
                 fingerprint=fingerprint,files=[digest(settlement),digest(bank)],ready=not reasons)
 
+def compare_status(r,check):
+    """A signed gateway result must belong to the exact transaction in this payout."""
+    m=r['matched']
+    why=''
+    if not m or (check['order'],check['transaction'],check['amount'])!=(m['orderId'],m['txnId'],m['gross']):
+        why='The signed transaction differs from the payout row. Check the payment attempt ID before allocating.'
+    elif check['state']!='TXN_SUCCESS' or check['refund'] is None or check['refund']:
+        why='The gateway sale is pending, refunded or incomplete. Verify the latest status and any adjustments.'
+    if why:r['issues'].append(why)
+    r.update(ready=not r['issues'],gateway=check)
+    return r
+
 def sample(case):
-    if case not in ('balanced','short','wrong','duplicate','refund'):abort(400)
+    if case not in ('balanced','short','wrong','duplicate','refund','attempt'):abort(400)
     rows=EXAMPLE;bank=BANK
     if case=='short':bank=bank.replace(b'14646',b'14645')
     if case=='wrong':bank=bank.replace(b'UTR523011',b'UTR523010')
     if case=='duplicate':rows+=rows.splitlines()[-1]+b'\n'
     if case=='refund':rows=rows.replace(b'ACQUIRING',b'REFUND',1)
-    return reconcile(rows,bank,'FLOWDEMO',DEMO_ORDER,1000000)
+    r=reconcile(rows,bank,'FLOWDEMO',DEMO_ORDER,1000000)
+    if pg.sdk is None:
+        r['ready']=False;r['issues'].append('Install the Paytm SDK to verify the simulated gateway response.')
+        return r
+    status=pg.exercise('other' if case=='attempt' else 'refund' if case=='refund' else 'success')
+    return compare_status(r,status)
 
 def record_pdf(r):
     head='PAYTM FLOW    /    '+('FICTIONAL INR EXERCISE' if r['practice'] else 'MERCHANT-SUPPLIED RECORDS')
     p=Sheet('Payout reconciliation',head,'Review only    /    No bank authentication, payment, allocation or filing')
     p.row('Payout '+r['payout'],head=True)
     p.row('Status','Needs review' if r['issues'] else 'Amounts and references agree')
+    if r.get('gateway'):
+        status=r['gateway']
+        p.row('Local SDK test only',status['state']+' / '+status['order']+' / '+status['transaction'])
+    else:p.row('Gateway status','Not checked. This review uses the two merchant files only.')
     p.row('Payout UTR',r['utr']);p.row('Bank UTR',r['bankUtr'])
     for v in r['issues']:p.row('Check',v)
     for k,label in [('gross','Gross orders'),('fee','Commission'),('gst','Reported GST'),('net','Payout total')]:
@@ -110,6 +131,11 @@ def save_match(id,preview):
     if g.scope!='private' or preview['order']!=id or not preview['ready'] or not preview['matched']:abort(400)
     conn=desk.db();conn.execute('BEGIN IMMEDIATE');vault.check_writer(conn)
     order=orders.get_order(id)
+    submitted={ident(tx) for tx in [preview['utr'],preview['payout']]+[x['txnId'] for x in preview['items']]}
+    import engine
+    for case in desk.all_cases():
+        if case['approved'] and ident(engine.vals(case['docs'],'bank')[0]['ref']) in submitted:
+            raise ValueError('An approved bank receipt uses a reference from this payout. Check its allocation first.')
     if order['terms']['currency']!='INR' or preview['matched']['orderId']!=id or cents(order['terms']['amount'])!=preview['matched']['gross']:
         raise ValueError('The confirmed INR order differs from the payout. Reopen it.')
     for oid,raw in conn.execute('SELECT id,data FROM agreements WHERE owner=?',(g.owner,)):
@@ -121,8 +147,7 @@ def save_match(id,preview):
             raise ValueError('An earlier payout is already attached. No evidence was overwritten.')
         if existing['mid']!=preview['mid']:raise ValueError('Use a single verified merchant per private workspace.')
         if existing['fingerprint']!=preview['fingerprint'] and (
-           existing['utr']==preview['utr'] or existing['payout']==preview['payout'] or
-           set(existing['transactions']) & {r['txnId'] for r in preview['items']}):
+           submitted & {ident(v) for v in existing['transactions']+[existing['utr'],existing['payout']]}):
             raise ValueError('Payment references are already attached to a different payout. Reconcile the original statements first.')
     record={k:preview[k] for k in ('matched','mid','payout','utr','fingerprint','files','deposited','totals')}
     record.update(at=desk.now(),transactions=[r['txnId'] for r in preview['items']])
@@ -130,6 +155,27 @@ def save_match(id,preview):
     conn.execute('UPDATE agreements SET data=? WHERE owner=? AND id=?',(vault.seal(g.key,id,order),g.owner,id))
     conn.commit()
     return record
+
+def check_receipt(case):
+    """Never reuse a pooled deposit as an independent invoice payment."""
+    if g.scope!='private':return ''
+    import engine,desk
+    if not hasattr(g,'payout_index'):
+        refs=set();held=set();orders_on_hold=set()
+        for oid,raw in desk.db().execute('SELECT id,data FROM agreements WHERE owner=?',(g.owner,)):
+            order=vault.unseal(g.key,oid,raw)
+            record=order.get('payout')
+            if not record:continue
+            refs.update(ident(tx) for tx in record['transactions']+[record['utr'],record['payout']])
+            if record.get('dispute'):
+                orders_on_hold.add(oid);held.add(engine.amount_key(order['invoice']))
+        g.payout_index=(refs,held,orders_on_hold)
+    refs,held,orders_on_hold=g.payout_index
+    if any(ident(b['ref']) in refs for b in engine.vals(case['docs'],'bank')):
+        return 'A Paytm payout already uses this reference. Check the settlement and do not allocate its deposit as a separate invoice payment.'
+    if case.get('orderId') in orders_on_hold or any(engine.amount_key(d) in held for d in engine.vals(case['docs'],'invoice')):
+        return 'The Paytm payout is flagged. Review the original statements in AI Order Desk before proceeding.'
+    return ''
 
 def attach(bp):
     import desk
@@ -168,6 +214,9 @@ def attach(bp):
             q=orders.get_order(id) if id else None
             if q and q['terms']['currency']!='INR':raise ValueError('Keep non-INR evidence in the export receipt review.')
             r=reconcile(a,b,request.form.get('mid',''),id,cents(q['terms']['amount']) if q else None)
+            if q and q.get('payout'):
+                r['issues'].append('This order already has payout evidence. Open the order to review or flag it.')
+                r['ready']=False
         else:abort(404)
         r.update(practice=space=='demo',order=id)
         return jsonify(dict(r,token=orders.remember('payout',r)))
@@ -178,6 +227,28 @@ def attach(bp):
         p=desk.body()
         if p.get('confirm') is not True:abort(400)
         return jsonify(save_match(p.get('order'),orders.lookup('payout',p.get('token'))))
+
+    @bp.post('/paytm/<space>/dispute')
+    def flag_payout(space):
+        if space!='private':abort(404)
+        p=desk.body()
+        note=p.get('reason')
+        if p.get('confirm') is not True or not isinstance(note,str) or not 12<=len(note.strip())<=280:
+            raise ValueError('Describe the discrepancy in 12 to 280 characters. Leave out bank details.')
+        conn=desk.db();conn.execute('BEGIN IMMEDIATE');vault.check_writer(conn)
+        order=orders.get_order(p.get('order'));record=order.get('payout')
+        if (not record or p.get('fingerprint')!=record['fingerprint'] or
+            p.get('revision')!=len(record.get('events',[])) or
+            p.get('action')!=('verify' if record.get('dispute') else 'flag')):
+            raise ValueError('The payout record changed. Reopen the order.')
+        event=dict(at=desk.now(),reason=note.strip(),action=p['action'])
+        record.setdefault('events',[]).append(event)
+        if p['action']=='flag':record['dispute']=event
+        else:record.pop('dispute')
+        oid=order['id']
+        conn.execute('UPDATE agreements SET data=? WHERE owner=? AND id=?',(vault.seal(g.key,oid,order),g.owner,oid))
+        conn.commit()
+        return jsonify(flagged=bool(record.get('dispute')))
 
     @bp.get('/paytm/<space>/pdf/<token>')
     def payout_pdf(space,token):

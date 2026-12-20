@@ -98,6 +98,7 @@ def summary(c):
     result['conflict']=bool(c.get('conflicts'))
     if result['conflict']:
         result.update(title='Conflicting upload',status='hold')
+    if paytm_bridge.check_receipt(c):result.update(title='Paytm payout needs review',status='hold')
     return result
 
 def draft_in_use(number):
@@ -110,10 +111,12 @@ def draft_in_use(number):
 
 def detail(case):
     c=current(case)
+    reason=paytm_bridge.check_receipt(c)
+    if reason:c=dict(c,payoutHold=reason)
     if c.get('nextOrder') and draft_in_use(c['nextOrder']['order']):
         c=dict(c,nextOrder=None,draftUsed=True)
     contact,draft=engine.describe(c)
-    if c.get('conflicts') or c.get('balance',{}).get('disputed'):
+    if c.get('conflicts') or c.get('balance',{}).get('disputed') or c.get('payoutHold'):
         contact='Export operations'
         draft='Please reconcile the conflicting evidence for this invoice before contacting the buyer.'
     return dict(c,**{k:v for k,v in summary(c).items() if k not in c},contact=contact,draft=draft)
@@ -390,6 +393,9 @@ def edit():
         db().commit()
         return jsonify(ok=True)
     if c.get('conflicts'):raise ValueError('Review the conflicting upload before continuing.')
+    if op in ('request','approve'):
+        reason=paytm_bridge.check_receipt(c)
+        if reason:raise ValueError(reason)
     if op=='request' and c['approved']:
         if current(c)['balance']['disputed']:raise ValueError('Resolve the conflicting receipt before preparing another order.')
         order=clean(p.get('order'))
@@ -509,7 +515,7 @@ def request_draft(id):
     c=get(id)
     if not c.get('approved') or current(c)['balance']['disputed']:abort(404)
     order=c.get('nextOrder')
-    if not order or id=='replay' or draft_in_use(order['order']):abort(404)
+    if not order or id=='replay' or draft_in_use(order['order']) or paytm_bridge.check_receipt(c):abort(404)
     pdf=Sheet('Payment request draft','PAYTM FLOW    /    '+('FICTIONAL PRACTICE' if g.scope=='demo' else 'NEXT EXPORT ORDER'),
        'Internal draft    /    No live link, payment instructions or fund movement')
     pdf.row('Order for merchant review',head=True)
@@ -540,7 +546,8 @@ def export(space,id):
         pdf.row('Reconstruction',s['fixture']['text'] if s['attached'] else 'None used. Arithmetic replay only.')
     else:
         r=s['result']
-        if s.get('conflicts') or s.get('balance',{}).get('disputed'):
+        if s.get('payoutHold'):pdf.row('Hold for review',s['payoutHold'])
+        elif s.get('conflicts') or s.get('balance',{}).get('disputed'):
             pdf.row('Hold for review','Conflicting evidence. Check the original bank advice before any follow-up.')
         else:pdf.row('Recommendation',r['question'])
         if s.get('agreement'):

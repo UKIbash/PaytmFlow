@@ -3,3 +3,15 @@ PaytmFlow/.venv/
 PaytmFlow/**/__pycache__/
 PaytmFlow/.env
 .flow-data/
+.vercel/
+/tmp/
+/output/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.dpapi
+*.pem
+*.key

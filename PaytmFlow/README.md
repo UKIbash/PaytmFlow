@@ -9,7 +9,13 @@ CONGNIVISTA · Aadityaa H, Pulkit Jain, Kanak Malpani
 
 On the prepared laptop, double-click **Start Flow.cmd** and keep the server window open. Visit [Paytm Flow](http://127.0.0.1:8797/). Use Ctrl+C to stop the server.
 
-On another laptop, extract the ZIP to a writable folder. Install 64-bit Python 3.12 and run **Setup Flow.cmd** with internet once. This creates a virtual environment, installs pinned dependencies and runs all 13 test suites. Run **Start Flow.cmd**. Keep the whole folder together. The included model, local OCR and public case data work offline. External sources and the optional hosted Jev check require connectivity.
+On another laptop, extract the ZIP to a writable folder. Install 64-bit Python 3.12 and run **Setup Flow.cmd** with internet once. This creates a virtual environment, installs pinned dependencies and runs all 18 test suites. Run **Start Flow.cmd**. Keep the whole folder together. The included model, local OCR and public case data work offline. Gemini voice typing, external sources, optional Paytm staging and the hosted Jev check require connectivity.
+
+## Voice demo
+
+Open [Practice](http://127.0.0.1:8797/?practice=1) and choose **Try a sample voice note**. Play the 19-second Hindi-English clip, select **Transcribe with Gemini**, check the draft, then choose **Use text** and **Read order**. The app compares it with the practice invoice. No recording goes to Gemini until you select Transcribe. [Voice setup and privacy](VOICE.md) explains the optional server key. The ZIP contains no key.
+
+If internet access is unavailable, choose **AI Order Desk → Practice → Confirmed terms** under **Practice examples**, then **Read order**. Find the Customs exercise under **Reconciliation → Public case**. The extra tools and checks are under **More tools**.
 
 For manual setup, install requirements.txt into a Python 3.12 virtual environment. Run these commands from PaytmFlow with that environment activated.
 
@@ -19,6 +25,12 @@ python app.py
 ```
 
 See [JUDGE-RUNBOOK.md](JUDGE-RUNBOOK.md) for the demo, evidence, proposal assumptions and pilot. Read [REVIEW.md](REVIEW.md) for findings, what the tests demonstrate and rollout blockers. The main dashboard includes **AI challenge** and **Decision checks**. The [earlier settlement exercise](http://127.0.0.1:8797/classic) retains the equal-amount test, optional Jev cross-check and simulated Paytm settlement.
+
+## Paytm integration
+
+Open **Paytm settlements** in the sidebar. Try **Wrong attempt**. A signed test response says success and the bank amount matches, yet the transaction ID differs. Flow stops. The exercise signs fictional data locally with the Paytm checksum SDK. **My uploads** compares a normalised INR settlement report with a posted bank credit. Link a matching INR order after review, flag discrepancies and export a record. **Gateway status** can query one preconfigured staging order. No credentials are included.
+
+Read [PAYTM-INTEGRATION.md](PAYTM-INTEGRATION.md) for the architecture, trust boundaries, test configuration, API references, proposed Paytm deployment and rollout gates. Keep the USD export and INR payout exercises separate.
 
 ## Order to reported contribution
 
@@ -38,7 +50,7 @@ See [JUDGE-RUNBOOK.md](JUDGE-RUNBOOK.md) for the demo, evidence, proposal assump
 - A useful invoice includes invoice number, buyer, goods description, shipping bill, amount, currency and fee terms. Bank advice needs transfer reference, remitter, gross instructed amount, fee (including explicit zero), credit and currency. CSV headers in samples are the most reliable starting point. Use the original buyer message identifying the bank reference and goods. If unsure, leave it blank so the review stays open.
 - Expand each extracted record and check the source text. PDF text parsing and label matching work best on English records. Scans use RapidOCR. The viewer displays the extracted text, not an authenticated facsimile. Source locations point to matching text occurrences and can be ambiguous. Verify against your original before confirming. Corrections are marked in the PDF. Material changes such as adding a fee unsupported by the advice will stop approval. Replace inconsistent evidence with a corrected source file. Add a certificate for a fee missing from an otherwise valid bank advice.
 - A shipping bill check conservatively holds any FOB mismatch for a person to assess. Foreign exchange, combined credits, unsupported currencies, ambiguous matches, unknown fee terms and unrelated payer cases require separate review. Explicit instalments can update the balance of one invoice across several transfers. Repeated references with the same reviewed fields and message are skipped. Changed records using the same reference start a conflict review. Check the original and incoming evidence independently and record your decision. Invoice identity uses the buyer and invoice ID. Confirmed reviews require a reasoned reversal before a merchant can replace evidence. Reverse any dependent allocations in reverse order first. An invoice’s current principal is shown across its confirmed receipts. The CSV reports open principal once per allocated invoice.
-- Drafts, review PDFs and CSV exports are local. No live funds, regulator connections, Paytm credentials, email, automatic charge write-offs, eligibility checks, official closure or bank-document authentication are involved. The next-order reference is a proposal. The browser contains no provider secrets.
+- Drafts, review PDFs and CSV exports are local. No live funds, regulator connections, production Paytm credentials, email, automatic charge write-offs, eligibility checks, official closure or bank-document authentication are involved. The next-order reference is a proposal. The browser contains no provider secrets.
 
 ## Data handling and limitations
 
@@ -56,7 +68,7 @@ For a production pilot, obtain explicit permissions and privacy review, minimise
 
 The dashboard uses the included [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) encoder under Apache 2.0. The model card and licence are in model. NumPy inference uses the included six-layer weights, tokenizer, approximate GELU and mean pooling. The buyer’s current-payment clause and goods descriptions are embedded locally. Scores rank the candidates. Low similarity, close alternatives and conflicting references block recommendations. Exact amount checks operate on integer minor units. The public order replay is a separate arithmetic exercise.
 
-The 13 suites cover 18 designed decisions, OCR, PDF and API checks, plus unit and integration tests for storage, language, intake, balances, conflicts and the synthetic comparison. They do not measure real-world accuracy. The demo remains a local prototype.
+The 18 suites cover voice input, 18 designed decisions, OCR, PDF and API checks, plus unit and integration tests for storage, language, intake, balances, conflicts and the synthetic comparison. They do not measure real-world accuracy. The demo remains a local prototype.
 
 ## Optional Jev in the separate AI challenge
 

@@ -4,6 +4,23 @@
 
 Three parallel reviews covered the product and judging case, payment reasoning, and merchant operations. The priority was preventing a wrong request to a buyer or an unsupported allocation. The app is a local decision aid. It does not establish legal compliance, authenticate a bank record or submit any transaction.
 
+## Final parallel review and Paytm integration
+
+Three additional reviewers tested ambiguous order language, the finance ledger and journey state. The integration review covered gateway status, payout proof, session privacy and the older /classic demo. Together these added 32 test methods to the previous 103. No real funds, messages, filings or merchant credentials were used.
+
+| Judge's challenge | Implemented response | Regression evidence |
+|---|---|---|
+| “What if the buyer said 100 dozen, changed the account or contradicted a trusted term?” | Ambiguous units, conflicting amounts, changed payer or payment destination and conflicting delivery clauses trigger review. The local model proposes the match. | test_ai_review.py |
+| “Your Dubai shipment used to have a Chicago invoice. Would the software catch that?” | Regenerated Panipat to Dubai examples. Contradictory private route and product evidence withholds guidance. An assumption change can invalidate dependent work and reopen reporting. | test_journey_review.py |
+| “What if I reverse and reapprove, upload the same transfer with revised goods or have an unlinked credit?” | Recheck history and affected invoices. A disputed record blocks competing approvals. Unlinked cash leaves the order balance uncertain until reviewed. | test_finance_review.py and test_journey_review.py |
+| “Can a successful payment attempt be matched to the wrong payout?” | The local SDK exercise compares the signed attempt with the payout row. A wrong ID still fails on a matching deposit. Unsigned, inconsistent or incomplete status is withheld. | test_paytm_bridge.py |
+| “What stops double credit or a second demand?” | An attached batch reserves its references against independent approval. Existing credits block conflicting attachment. Used drafts are withdrawn. Payout evidence prevents another full request. Holds and rechecks retain a history. | test_paytm_bridge.py |
+| “What happens without Paytm access?” | Independent receipts, AI, document checks, the local SDK exercise and CSV review work offline after setup. Production settlement access remains separate. | [Integration guide](PAYTM-INTEGRATION.md) |
+
+In an isolated browser workspace, file uploads were tested from INR invoice through both payout CSVs, explicit confirmation, reload, dispute and recheck. The practice USD workflow was separately tested with missing proof, proof restoration and disabled AI. The payout PDF downloaded and the phone layout was checked at 390 pixels. These are functional observations, not measured merchant outcomes.
+
+**Remaining exposure.** Heuristics can miss language, legal-name or destination ambiguities. There is no live bank authentication, automatic cross-currency linkage, raw settlement-feed integration, webhook ingestion or independent production audit. The staging adapter requires a provider test order for live verification. A corrected batch cannot silently replace saved evidence. Use the documented manual escalation path. The local database and browser scope are suitable for an isolated prototype only.
+
 ## Additional controls in the guided journey
 
 - **Wrong request.** A different payer requires bank review. Original evidence, agreements and saved drafts are independent. A matching approved or pending credit suppresses the full request. Customer corrections cannot override an explicit conflicting term. Revisions have preview tickets and stale-write checks.
@@ -29,7 +46,7 @@ Three parallel reviews covered the product and judging case, payment reasoning, 
 
 ## What was measured
 
-Run `python tests/run_all.py` in the prepared environment. The local verification passed all 13 suites. The original 18 decision scenarios and OCR/PDF/API checks passed. The twelve other suites passed 103 test methods, including table-driven checks. The browser was exercised at laptop and phone widths. These checks are complementary and overlap. They are not an independent accuracy sample.
+Run `python tests/run_all.py` in the prepared environment. The local verification passed all 17 suites. The original 18 decision scenarios and OCR/PDF/API checks passed. The sixteen other suites passed 135 test methods, including table-driven checks. The browser was exercised at laptop and phone widths. These checks are complementary and overlap. They are not an independent accuracy sample.
 
 **Decision checks** runs the engine locally on 18 hand-written cases after document extraction. Each target is either an invoice ID or a hold. The simple comparison rule only suggests a unique same-currency invoice whose face amount equals the net credit.
 

@@ -9,9 +9,11 @@ from decision import analyze, ident, has_jev
 from paper import packet, ROOT
 
 from desk import bp
+from voice import bp as voice_bp
 import engine
 app=Flask(__name__)
 app.register_blueprint(bp)
+app.register_blueprint(voice_bp)
 app.config.update(MAX_CONTENT_LENGTH=11*1024*1024)
 PORT=int(os.environ.get('FLOW_PORT','8797'))
 ORIGIN=f'http://127.0.0.1:{PORT}'
@@ -39,9 +41,10 @@ def finish(res):
     res.headers['Cache-Control']='no-store'
     res.headers['Referrer-Policy']='no-referrer'
     res.headers['Cross-Origin-Resource-Policy']='same-origin'
-    res.headers['Permissions-Policy']='microphone=(), camera=(), geolocation=()'
+    mic='(self)' if request.endpoint in ('index','classic') else '()'
+    res.headers['Permissions-Policy']=f'microphone={mic}, camera=(), geolocation=()'
     res.headers['X-Content-Type-Options']='nosniff'
-    res.headers['Content-Security-Policy']="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+    res.headers['Content-Security-Policy']="default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     return res
 @app.errorhandler(Exception)
 def fail(e):

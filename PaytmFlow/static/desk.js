@@ -25,7 +25,8 @@ const btn=(a,label,icon='',cls='',data='')=>'<button type="button" class="'+cls+
 const link=(url,label,icon='external',cls='link')=>'<a class="'+cls+'" href="'+esc(url)+'" '+(url.startsWith('https')?'target="_blank" rel="noopener noreferrer"':'')+'>'+label+' '+ic(icon,15)+'</a>';
 const money=v=>v==null||v===''?'—':Number.isFinite(Number(String(v).replaceAll(',','')))?Number(String(v).replaceAll(',','')).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 const date=v=>new Date(v).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
-let space=['private','demo'].includes(localStorage.flowView)?localStorage.flowView:'public',tab='home',state,active=null,filter='all',query='',page=0,stage=[],edit=false,running=false,timeout;
+const demoStart = new URLSearchParams(location.search).get('practice') === '1';
+let space=demoStart?'demo':['private','demo'].includes(localStorage.flowView)?localStorage.flowView:'public',tab='overview',state,active=null,filter='all',query='',page=0,stage=[],edit=false,running=false,timeout;
 const pub=()=>space==='public';
 const practice=()=>space==='demo';
 const badges={short:['Needs proof','amber'],covered:['At or above FOB','green'],fee:['Fee explained','blue'],partial:['Part payment','purple'],hold:['On hold','amber'],ready:['For approval','blue'],approved:['Confirmed','green']};
@@ -63,8 +64,17 @@ async function api(path,payload){
 function brand(){return '<div class="brand"><span>pay<b>tm</b></span><i></i>Flow</div>'}
 function shell(){
  const nav=(k,title,icon)=>btn('tab',title,icon,tab===k?'nav selected':'nav',k);
- $('#rail').innerHTML=brand()+'<div class="workname"><div class="symbol">'+ic('globe',22)+'</div><div><strong>Exports</strong><small>Business workspace</small></div></div><div class="caption">WORKSPACE</div><nav>'+nav('home','Overview','home')+btn('orders','AI Order Desk','spark',tab==='orders'&&!orderDesk?.journey?'nav selected':'nav')+btn('journeys','Export journeys','globe',orderDesk?.journey?'nav selected':'nav')+nav('records',pub()?'Shipping bills':'Receipts','list')+btn('ptopen','Paytm settlements','bank','nav')+nav('audit','Activity log','clock')+'</nav><div class="caption">TOOLS</div><nav>'+btn('upload','Upload documents','up','nav')+btn('sample','Try sample PDFs','list','nav')+btn('twin','AI challenge','spark','nav')+btn('test','Decision checks','circle','nav')+btn('privacy','Data & privacy','lock','nav')+'</nav><div class="railfoot">'+btn('guide','Help & guide','help','nav')+'<div class="by"><b>CONGNIVISTA</b><small>Hackathon prototype</small></div></div>';
- $('#top').innerHTML='<div class="row"><button class="icon mobile" data-act="menu" aria-label="Menu">'+ic('menu',23)+'</button><div class="mobile">'+brand()+'</div><div class="desktop row crumb">Paytm for Business '+ic('next',14)+' <strong>Cross-border</strong></div></div><div class="row"><span class="local"><i></i>Local workspace</span>'+(profile.protected?btn(profile.locked?'unlock':'lock',profile.locked?'Unlock':'Lock','lock','link'):'')+''+btn('guide','Help','help','link desktop')+'<span class="avatar">C</span></div>';
+ $('#rail').innerHTML='<button class="flow-brand" data-act="tab" data-value="overview" aria-label="Paytm Flow overview">'+brand()+'</button>'+
+ '<div class="caption">WORKSPACE</div><nav aria-label="Workspace">'+
+ nav('overview','Overview','home')+btn('orders','AI Order Desk','spark',tab==='orders'&&!orderDesk?.journey?'nav selected':'nav')+
+ btn('journeys','Export journeys','globe',orderDesk?.journey?'nav selected':'nav')+
+ nav('home','Reconciliation','list')+btn('ptopen','Paytm settlements','bank','nav')+'</nav>'+
+ '<details class="flow-tools"'+(['records','audit'].includes(tab)?' open':'')+'><summary class="nav">'+ic('menu')+'More tools '+ic('next',14)+'</summary><nav aria-label="More tools">'+
+ btn('upload','Upload documents','up','nav')+nav('records',pub()?'Shipping bills':'Receipts','list')+nav('audit','Activity log','clock')+
+ btn('sample','Try sample PDFs','list','nav')+btn('twin','AI challenge','spark','nav')+btn('test','Decision checks','circle','nav')+'</nav></details>'+
+ '<div class="railfoot">'+btn('privacy','Data & privacy','lock','nav')+btn('guide','Help & guide','help','nav')+'<div class="by"><b>CONGNIVISTA</b><small>Hackathon prototype</small></div></div>';
+ $('#rail .selected')?.setAttribute('aria-current','page');
+ $('#top').innerHTML='<div class="row"><button class="icon mobile" data-act="menu" aria-label="Menu" aria-controls="rail" aria-expanded="false">'+ic('menu',23)+'</button><div class="mobile">'+brand()+'</div><div class="desktop row crumb">Paytm for Business '+ic('next',14)+' <strong>Cross-border</strong></div></div><div class="row"><span class="local"><i></i>Local workspace</span>'+(profile.protected?btn(profile.locked?'unlock':'lock',profile.locked?'Unlock':'Lock','lock','link'):'')+btn('privacy','Workspace settings','lock','flow-avatar')+'</div>';
 }
 function hero(){
  if(!pub()&&state.rows.length){
@@ -84,7 +94,7 @@ function stats(){
  return '<div class="stats">'+items.map(([k,title,num,icon,col])=>btn('filter','<span class="tile '+col+'">'+ic(icon,22)+'</span><span><small>'+title+'</small><strong>'+num+'</strong></span>','','stat'+(filter===k&&k!=='all'?' lit':''),k)).join('')+'</div>'
 }
 function paint(){
- shell();if(tab==='orders'&&orderDesk){orderMain();return}const home=tab==='home',heading=home?'Export reconciliation':tab==='audit'?'Activity log':pub()?'Shipping bills':'Receipts';
+ shell();if(tab==='overview'){flowOverview();return}if(tab==='orders'&&orderDesk){orderMain();return}const home=tab==='home',heading=home?'Export reconciliation':tab==='audit'?'Activity log':pub()?'Shipping bills':'Receipts';
  const tabs=btn('space','Public case','globe',pub()?'active':'','public')+btn('space','Practice','spark',practice()?'active':'','demo')+btn('space','My uploads','lock',space==='private'?'active':'','private');
  $('#main').innerHTML='<div class="between title"><h1>'+heading+'</h1><div class="row deskButtons">'+btn('orders','AI Order Desk','spark','secondary')+btn('upload','New review','plus','primary')+'</div></div><div class="between line"><div class="tabs">'+tabs+'</div><span class="meta">'+scopeLabel()+'</span></div>'+
  (tab==='audit'?'<section class="card block"><h2>Review history</h2>'+historyList(state.audit,true)+'</section>':(home?hero():'')+(practice()?'<div class="practiceNotice">'+ic('spark',16)+' Fictional practice · Separate from your uploads '+btn('reset','Clear practice','','link','demo')+'</div>':'')+stats()+(!pub()?balancePanel():'')+
@@ -126,19 +136,20 @@ function panelFor(s){
   foot+=(s.id==='7048865'?btn('case','Next bill '+ic('arrow'),'','navy','4025124'):btn('reveal','Reveal outcome','eye','navy'));
  }else{
   const inv=s.docs.filter(d=>d.kind==='invoice');
-  const disputed=s.conflicts?.length||s.balance?.disputed;
+  const disputed=s.conflicts?.length||s.balance?.disputed||s.payoutHold;
+
   body+=conflictPanel(s)+linkedPanel(s)+balancesForCase(s);
-  body+='<div class="section"><div class="eyebrow">'+esc(r.source)+' · '+(s.approved?'MERCHANT CONFIRMED':'RECOMMENDATION')+'</div><h3>'+esc(r.title)+'</h3><p>'+esc(r.question)+'</p>';
+  body+='<div class="section"><div class="eyebrow">'+esc(r.source)+' · '+(s.approved?'MERCHANT CONFIRMED':'RECOMMENDATION')+'</div><h3>'+esc(s.payoutHold?'Payment held for review':r.title)+'</h3><p>'+esc(s.payoutHold||r.question)+'</p>';
   if(s.approved&&!disputed){
    const o=s.nextOrder;
    if(s.draftUsed)body+=note('That draft already has an order or payment record. Use a fresh invoice number for the next sale.','sand');
    body+='<div class="proof"><div class="eyebrow">NEXT ORDER · PAYTM FLOW</div><h3>'+(o?'Draft ready · '+esc(o.reference):'Make the next payment easier to trace')+'</h3><p>'+(o?esc(o.amount)+' · '+esc(o.description)+' · No request sent.':'Give this buyer a unique reference up front. Prepare a local draft for an eligible Paytm collection or your preferred provider.')+'</p>'+(o?link('/desk/request/'+s.id+'?mode='+space,'Download draft PDF','down','secondary')+'<p></p>':'')+btn('nextOrder',o?'Edit draft':'Prepare payment draft','edit',o?'secondary':'navy')+'</div>'
   }
-  if(r.ready&&r.candidate!=null){
+  if(!disputed&&r.ready&&r.candidate!=null){
    const trap=inv.find((x,i)=>i!==r.candidate&&x.fields.currency===s.currency&&money(x.fields.amount)===money(s.net));
    if(trap)body+=note('The credit exactly matches <b>'+esc(trap.fields.number)+'</b>. The buyer’s wording points to <b>'+esc(inv[r.candidate].fields.description)+'</b>. The instructed amount minus the documented fee explains the match to '+esc(inv[r.candidate].fields.number)+'.')
   }
-  if(r.remaining!=null&&!s.approved)body+='<div class="source between">Principal if confirmed <b>'+esc(s.currency)+' '+money(r.remaining/100)+'</b></div>';
+  if(!disputed&&r.remaining!=null&&!s.approved)body+='<div class="source between">Principal if confirmed <b>'+esc(s.currency)+' '+money(r.remaining/100)+'</b></div>';
   if(r.previous&&!s.approved)body+='<div class="source between">Already allocated <b>'+esc(s.currency)+' '+money(r.previous/100)+'</b></div>';
   if(r.quote)body+='<blockquote>“'+esc(s.note)+'”</blockquote>';
   if(r.scores.length)body+=r.scores.map(({index:i,similarity:v})=>'<div class="candidate"><div class="between wrap"><strong>'+esc(inv[i].fields.number)+' · '+money(inv[i].fields.amount)+'</strong><span>'+v.toFixed(3)+' similarity</span></div><small>'+esc(inv[i].fields.description)+'</small><div class="bar"><i style="width:'+Math.max(0,v*100)+'%"></i></div></div>').join('')+'<small>Similarity measures wording. It cannot approve a receipt.</small>';
@@ -227,6 +238,17 @@ async function verifyDraft(){
 }
 async function action(a,v){
  document.body.classList.remove('menu');
+ if(a==='startOrder'){
+  const mode=v==='private'?'private':['sample','demo'].includes(v)?'demo':space==='private'?'private':'demo';
+  if(mode==='private'&&profile.locked){credentials('unlock');return}
+  await startOrders(mode);
+  if(v==='speak'||v==='sample'||v==='type'){
+   orderDesk.message='';orderDesk.preset='';orderMain();
+   const field=$('#orderText');field.focus({preventScroll:true});
+   if(v!=='type')field.dispatchEvent(new CustomEvent('flow:dictate',{bubbles:true,detail:{sample:v==='sample'}}))
+  }
+  return
+ }
  if(await paytmAction(a,v))return;
  if(await dealAction(a,v))return;
  if(await journeyAction(a,v))return;
@@ -279,7 +301,7 @@ async function action(a,v){
 }
 document.addEventListener('click',e=>{
  const target=e.target.closest('[data-act]');
- if(target?.dataset.act==='menu'){document.body.classList.toggle('menu');return}
+ if(target?.dataset.act==='menu'){const opened=document.body.classList.toggle('menu');target.setAttribute('aria-expanded',String(opened));return}
  if(!target){if(!e.target.closest('aside'))document.body.classList.remove('menu');return}
  const {act,value}=target.dataset;
  work(()=>action(act,value),act==='oread'?'Reading the order and checking the invoice…':act==='test'?'Running 18 synthetic checks locally…':act==='submit'?'Reading the buyer message and checking figures…':'Checking evidence…')

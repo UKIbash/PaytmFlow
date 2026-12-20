@@ -29,6 +29,13 @@ class Gateway(unittest.TestCase):
         for changed in [dict(orderId='INR78'),dict(mid='X'),dict(txnType='REFUND'),dict(currency='USD'),
             dict(txnAmount='12.11'),dict(txnId=''),dict(refundAmt='12.11'),dict(resultInfo={'resultStatus':'TXN_SUCCESS','resultCode':'400'})]:
             with self.assertRaises(ValueError):check(pg.signed(dict(self.body,**changed),self.key))
+    def test_incomplete_gateway_record(self):
+        bad=dict(self.body);bad.pop('txnType')
+        with self.assertRaises(ValueError):pg.verify(pg.signed(bad,self.key),self.key,'SHOP','INR77',1210)
+        r=bridge.sample('balanced')
+        for state in ('pending','refund','other'):
+            result=bridge.compare_status(dict(r,issues=[]),pg.exercise(state))
+            self.assertFalse(result['ready'])
     def test_staging_opt_in_and_contract(self):
         config={'FLOW_PAYTM_STAGE_'+k:v for k,v in dict(ENABLED='1',MID='SHOP',KEY=self.key,ORDER='INR77',AMOUNT='12.10').items()}
         def respond(payload):
@@ -66,11 +73,14 @@ class Payout(unittest.TestCase):
         self.assertEqual(res.status_code,code,res.data[:220])
         return res.json
     def test_practice_holds_and_pdf(self):
-        for case in ('balanced','short','wrong','duplicate','refund'):
+        for case in ('balanced','short','wrong','duplicate','refund','attempt'):
             r=self.t.post('paytm/demo/check',{'case':case})
             self.assertEqual(r['ready'],case=='balanced')
             if case=='short':self.assertEqual(r['gap'],-100)
-            if case=='wrong':self.assertEqual(r['gap'],0)
+            if case in ('wrong','attempt'):self.assertEqual(r['gap'],0)
+            if case=='attempt':
+                self.assertEqual(r['gateway']['state'],'TXN_SUCCESS')
+                self.assertNotEqual(r['gateway']['transaction'],r['matched']['txnId'])
             self.assertEqual(r['totals'],dict(gross=1500000,net=1464600,fee=30000,gst=5400))
             self.assertTrue(self.t.get('paytm/demo/pdf/'+r['token']).startswith(b'%PDF'))
             self.t.get('paytm/private/pdf/'+r['token'],400)
@@ -110,6 +120,21 @@ class Payout(unittest.TestCase):
         self.assertIn('Paytm',q['draftHold'])
         self.assertEqual(q['linked'],[])
         self.assertTrue(self.t.get('orders/private/pdf/'+oid).startswith(b'%PDF'))
+        dispute='paytm/private/dispute'
+        flag=dict(order=oid,action='flag',revision=0,reason='Payment provider reports a return.',confirm=True,fingerprint=saved['fingerprint'])
+        self.t.post(dispute,dict(flag,confirm=False),400)
+        self.t.post(dispute,dict(flag,fingerprint='wrong'),400)
+        self.assertTrue(self.t.post(dispute,flag)['flagged'])
+        self.t.post(dispute,flag,400)
+        q=self.t.get('orders/private/view/'+oid)
+        self.assertIn('disputed',q['draftHold'])
+        self.assertTrue(q['payout']['dispute'])
+        self.assertFalse(self.upload(oid)['ready'])
+        self.assertFalse(self.t.post(dispute,dict(flag,revision=1,action='verify',reason='The bank and provider both confirmed the original payout.'))['flagged'])
+        q=self.t.get('orders/private/view/'+oid)
+        self.assertEqual(len(q['payout']['events']),2)
+        self.assertNotIn('dispute',q['payout'])
+        self.assertIn('Paytm',q['draftHold'])
         self.assertNotIn(b'UTRMY',(fx.Path(fx.temp.name)/'desk.sqlite').read_bytes())
         self.t.post('security',dict(op='protect',password=secrets.token_urlsafe(22)))
         self.t.post('security',dict(op='lock'))
@@ -117,6 +142,32 @@ class Payout(unittest.TestCase):
         self.t.get('paytm/private/pdf/'+r['token'],423)
         self.t.post(path,data,423)
         self.t.post('paytm/demo/status',dict(mode='success'))
+    def receipt(self,ref):
+        docs=[]
+        for kind,text in [('invoice','number,buyer,description,bill,amount,currency,terms\nINV-042,Meridian Home LLC,Yellow cushion covers,SB-789,10000.00,INR,Seller absorbs all intermediary fees.\n'),
+            ('bank',f'ref,payer,gross,fee,net,currency,message\n{ref},Meridian Home LLC,10000,236,9764,INR,{ref} covers the yellow cushion covers.\n')]:
+            doc=self.t.c.post('/desk/parse/'+kind,base_url=fx.ORIGIN,headers=fx.headers,
+                              data={'file':(io.BytesIO(text.encode()),kind+'.csv')}).json[0]
+            doc['note']=doc.get('message','')
+            docs.append(doc)
+        item=self.t.post('create',dict(docs=docs))
+        return self.t.get('case/private/'+item['ids'][0])
+    def test_no_pooled_deposit_reuse(self):
+        oid=self.order();r=self.upload(oid)
+        self.t.post('paytm/private/save',dict(order=oid,token=r['token'],confirm=True))
+        c=self.receipt('UTR-MY')
+        self.assertTrue(c['result']['ready'])
+        self.assertIn('payout',c['payoutHold'])
+        self.assertEqual(c['status'],'hold')
+        response=self.t.post('edit',dict(id=c['id'],rev=c['rev'],op='approve',confirm=True),400)
+        self.assertIn('payout',response['error'])
+    def test_existing_approved_credit_blocks_attachment(self):
+        oid=self.order();r=self.upload(oid)
+        c=self.receipt('UTRMY')
+        self.assertTrue(c['result']['ready'])
+        self.t.post('edit',dict(id=c['id'],rev=c['rev'],op='approve',confirm=True))
+        response=self.t.post('paytm/private/save',dict(order=oid,token=r['token'],confirm=True),400)
+        self.assertIn('approved bank receipt',response['error'])
     def test_stale_request_is_withdrawn(self):
         c=self.t.sample()
         path='edit?mode=demo'

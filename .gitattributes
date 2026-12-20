@@ -1,0 +1,6 @@
+PaytmFlow/samples/*.csv text eol=lf
+PaytmFlow/samples/*.txt text eol=lf
+*.safetensors binary
+*.pdf binary
+*.wav binary
+*.cmd text eol=crlf

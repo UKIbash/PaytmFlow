@@ -23,19 +23,22 @@ async function startOrders(mode,id=''){
 function orderMain(){
  const d=orderDesk;
  if(d.journey){renderJourney(d);return}
- $('#main').innerHTML='<div class="between title"><h1>AI Order Desk</h1>'+btn('tab','Receipt queue','list','secondary','home')+'</div>'+
- '<div class="between line"><div class="tabs">'+btn('omode','Practice','spark',practice()?'active':'','demo')+btn('omode','My uploads','lock',practice()?'':'active','private')+'</div><span class="meta">'+scopeLabel()+'</span></div>'+
- '<div class="orderArea">'+orderStepper(d.step)+(d.step===0?orderIntro(d):d.step===1?orderForm(d):orderDetail(d.item))+orderList(d)+'</div>'
+ $('#main').innerHTML='<div class="between wrap flow-order-heading"><h1>AI Order Desk</h1>'+
+ '<div class="tabs">'+btn('omode','Practice','spark',practice()?'active':'','demo')+btn('omode','My uploads','lock',practice()?'':'active','private')+'</div></div>'+
+ '<div class="orderArea">'+orderStepper(d.step)+(d.step===0?orderIntro(d):d.step===1?orderForm(d):orderDetail(d.item))+(d.rows.length||d.step?orderList(d):'')+'</div>'
 }
 function orderIntro(d){
  const example=(k,v)=>btn('opreset',v,'','choice '+(d.preset===k?'chosen':''),k);
- const presets=practice()?'<div class="row chips wrap">'+example('clean','Confirmed terms')+example('risk','Different payer')+example('gap','Fee missing')+example('mix','Hinglish')+'</div>':'';
- const inputs=practice()?'<div class="orderFile">'+ic('list',21)+'<div><strong>INV-042.pdf</strong><small>Fictional export invoice · supplied with Practice</small></div>'+link('/samples/INV-042.pdf','View PDF','down')+'</div>':
+ const presets=practice()?'<details class="flow-examples"><summary>Practice examples</summary><div class="row chips wrap">'+example('clean','Confirmed terms')+example('risk','Different payer')+example('gap','Fee missing')+example('mix','Hinglish')+'</div></details>':'';
+ const inputs=practice()?'<div class="orderFile">'+ic('list',21)+'<div><strong>INV-042.pdf</strong><small>Practice invoice</small></div>'+link('/samples/INV-042.pdf','View PDF','down')+'</div>':
  '<div class="row wrap">'+fileLabel('scan','Read screenshot','eye','.pdf,.png,.jpg,.jpeg,.webp,.txt')+fileLabel('invoice','Attach invoice','up','.pdf,.png,.jpg,.jpeg,.webp,.txt,.csv')+'</div>'+(d.source?'<div class="orderFile">'+ic('list')+'<b>'+esc(d.source.name)+'</b>'+btn('oremove','Remove','close','link')+'</div>':'<small>Attach a single invoice or enter the invoice details in the next step.</small>');
- return '<div class="orderIntro"><section class="card block composer"><div class="eyebrow">'+(practice()?'FICTIONAL ORDER · MEERA TEXTILES · 1 DEC 2026':'PRIVATE WORKSPACE · LOCAL MODEL')+'</div><h2>What did the buyer agree to?</h2><p>Paste the original order. Keep the payer, transfer fees and payment dates in the buyer’s own words.</p>'+presets+
- '<textarea aria-label="Buyer order message" id="orderText" maxlength="2500" rows="6" placeholder="Paste an order or a written confirmation…">'+esc(d.message)+'</textarea>'+inputs+
- '<div class="between wrap formEnd"><small>Nothing is sent to the buyer.</small>'+btn('oread','Read order '+ic('arrow'),'spark','primary')+'</div></section>'+
- '<section class="sideExplain"><div class="tile blue">'+ic('spark',24)+'</div><h2>Before money moves</h2><p>Check the expected payer, amount due and who agreed to cover fees.</p>'+['Find missing terms','Compare the invoice','Prepare a traceable request'].map((v,i)=>'<div class="row point"><span>'+(i+1)+'</span>'+v+'</div>').join('')+'<div class="fineLine">'+(practice()?'These examples use fictional data. Use My uploads for your own redacted records.':'Use redacted orders in English or supported Hinglish. Verify every line after OCR. Saved orders are encrypted on this computer.')+'</div></section></div>'
+ return '<div class="orderIntro"><section class="card block composer"><div class="flow-compose-head"><h2>Buyer message</h2></div>'+
+ '<p>'+(practice()?'Practice with a fictional order for Meera Textiles.':'Use the buyer’s exact wording. Remove personal and bank details.')+'</p>'+
+ '<textarea aria-label="Buyer order message" id="orderText" maxlength="2500" rows="7" placeholder="Speak, type or paste the buyer’s message…">'+esc(d.message)+'</textarea>'+presets+
+ '<div class="between wrap formEnd"><small>Nothing is sent to the buyer.</small>'+btn('oread','Read order '+ic('arrow'),'','primary')+'</div></section>'+
+ '<section class="flow-reference card block"><h2>'+(practice()?'Reference invoice':'Order documents')+'</h2>'+inputs+
+ '<div class="flow-checklist"><h3>'+ic('spark',17)+' What Flow checks</h3>'+['Buyer and expected payer','Order total and due date','Who pays the bank fees'].map(v=>'<div>'+ic('check',16)+v+'</div>').join('')+'</div>'+
+ '<small>'+(practice()?'Choose My uploads for your own orders.':'Check the text after scanning. English or Hinglish works best.')+'</small></section></div>'
 }
 function fileLabel(kind,title,icon,accept){
  return '<label class="secondary pick">'+ic(icon)+title+'<input type="file" data-orderfile="'+kind+'" aria-label="'+title+'" accept="'+accept+'"></label>'
@@ -66,14 +69,16 @@ function checkSummary(q){
  if(!q)return '<div class="preNotice">'+ic('alert')+' Review changed. Run preflight before confirming.</div>';
  const headline=q.ready?'Ready for your confirmation':q.issues.length+' item'+(q.issues.length===1?'':'s')+' to resolve';
  const rows=q.checks.map(x=>'<span class="gate '+(x.ok?'positive':'negative')+'">'+ic(x.ok?'circle':'alert',15)+esc(x.name)+'</span>').join('');
- return '<div class="checkStrip '+(q.ready?'ok':'wait')+'"><div class="between wrap"><h2>'+headline+'</h2><span class="meta">Local MiniLM · '+(q.similarity===null?'Awaiting goods':q.similarity.toFixed(3)+' goods similarity')+'</span></div><div class="gates">'+rows+'</div>'+
- (q.ready?'<p>Terms agree on the fields checked. Confirm only after verifying both originals. Payer authority, shipping and import terms need separate checks.</p>':'<ul>'+q.issues.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>'+btn('oclarify','Review clarification draft','edit','secondary'))+'</div>'
+ const passed=q.checks.filter(x=>x.ok).length;
+ const details='<details class="flow-checks"><summary>'+passed+' of '+q.checks.length+' checks passed · View details</summary><div class="gates">'+rows+'</div><span class="meta">Local MiniLM · '+(q.similarity===null?'Awaiting goods':q.similarity.toFixed(3)+' goods similarity')+'</span></details>';
+ return '<div class="checkStrip '+(q.ready?'ok':'wait')+'"><h2>'+headline+'</h2>'+details+
+ (q.ready?'<p>Verify both originals before confirming. Check payer authority, shipping and import terms separately.</p>':'<ul>'+q.issues.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>'+btn('oclarify','Review clarification draft','edit','secondary'))+'</div>'
 }
 function orderForm(d){
  const read=d.read;
  const prev=d.rows.find(r=>r.number.toLowerCase()===d.invoice.number.toLowerCase()&&r.buyer.toLowerCase()===d.invoice.buyer.toLowerCase());
  const previous=prev?'<section class="orderBridge between wrap"><b>Already confirmed · '+esc(prev.id)+'</b>'+btn('oview','Open saved order','list','secondary',prev.id)+'</section>':'';
- return previous+'<div id="preResult">'+checkSummary(d.check)+'</div><div class="orderGrid"><section class="card block"><div class="between"><h2>Buyer terms</h2>'+btn('oedit','Edit message','edit','link')+'</div><details class="quote sourceAll"><summary>Original message · '+esc(read.analysis.model)+'</summary><pre>'+esc(d.message)+'</pre></details>'+inputsFor(d.terms,'terms')+'</section>'+
+ return previous+'<div id="preResult">'+checkSummary(d.check)+'</div><div class="orderGrid"><section class="card block"><div class="between"><h2>Buyer terms</h2>'+btn('oedit','Edit message','edit','link')+'</div><details class="quote sourceAll"><summary>'+(d.voiceDraft?'Voice draft · Verify against buyer message':'Original message')+' · '+esc(read.analysis.model)+'</summary><pre>'+esc(d.message)+'</pre></details>'+inputsFor(d.terms,'terms')+'</section>'+
  '<section class="card block"><div class="between wrap"><h2>Invoice details</h2>'+btn('oedit','Change source','list','link')+'</div><div class="miniFile">'+ic(read.invoice?'list':'edit',16)+esc(read.invoice?.name||'Enter your invoice independently')+'</div>'+inputsFor(d.invoice,'invoice')+'</section></div>'+
  '<label class="reasonRow">Verification note <small>Required for corrected buyer terms or missing invoice fields. Attach a new source for contradictory statements.</small><input id="correctionReason" maxlength="550" value="'+esc(d.reason)+'" placeholder="How did you verify these details?"></label>'+
  '<div class="preActions">'+btn('oedit','Back','prev','link')+'<div class="row">'+btn('ocheck','Run preflight','circle','secondary')+'<button data-act="oreview" class="primary" '+(d.check?.ready?'':'disabled')+'>Review & confirm '+ic('arrow')+'</button></div></div>'
@@ -134,6 +139,7 @@ async function orderAction(a,v){
  if(!orderDesk)return false;
  const d=orderDesk;
  if(a==='opreset'){
+  d.voiceDraft=false;
   d.message=v==='mix'?d.mixed:v==='risk'?d.example.replace('from Meridian Home LLC','from Meridian Holdings Inc'):v==='gap'?d.example.split('The seller')[0].trim():d.example;
   d.preset=v;orderMain();return true
  }
@@ -141,6 +147,7 @@ async function orderAction(a,v){
  if(a==='oedit'){d.step=0;d.check=null;orderMain();window.scrollTo(0,0);return true}
  if(a==='oread'){
   d.message=$('#orderText').value;
+  if($('#orderText').dataset.voiceDraft)d.voiceDraft=true;
   const r=await api(oroute('read'),{message:d.message,invoiceToken:d.source?.token});
   d.read=r;d.terms={...r.analysis.fields};d.reason='';d.invoice=r.invoice?{...r.invoice.fields}:{number:'',buyer:'',description:'',quantity:'',amount:'',currency:'',bill:'',terms:'',schedule:''};
   await checkOrder();return true
@@ -182,7 +189,7 @@ document.addEventListener('change',e=>{
   const form=new FormData();form.append('file',f);
   if(kind==='scan'){
    const r=await api(oroute('scan'),form);
-   orderDesk.message=r.text;orderMain();toast('Read locally. Check the wording before continuing.')
+   orderDesk.voiceDraft=false;orderDesk.message=r.text;orderMain();toast('Read locally. Check the wording before continuing.')
   }else{
    const docs=await api('parse/invoice',form);
    if(docs.length!==1||docs[0].sample)throw Error('Choose one original redacted invoice. Packaged samples belong in Practice.');

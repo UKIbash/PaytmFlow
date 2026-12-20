@@ -99,7 +99,7 @@ def verify(raw,key,mid,order,expected):
         raise ValueError('Status withheld. The original INR order value did not match.')
     if state=='TXN_SUCCESS' and (info.get('resultCode')!='01' or not identifier(body.get('txnId'))):
         raise ValueError('Status withheld. Incomplete transaction ID or inconsistent result code.')
-    if body.get('txnType','SALE') not in ('SALE','ACQUIRING','PAYMENT'):
+    if body.get('txnType') not in ('SALE','ACQUIRING','PAYMENT'):
         raise ValueError('Review this transaction type separately. No completed sale assumed.')
     refund=paise(body['refundAmt']) if 'refundAmt' in body else None
     if refund is not None and refund>expected:raise ValueError('Unexpected refund value. Check with the gateway.')
@@ -135,9 +135,9 @@ def staging():
 
 def exercise(kind):
     """SDK interoperability test signed here with a disposable key. No network."""
-    if kind not in ('success','pending','changed','refund'):raise ValueError('Unknown rehearsal.')
+    if kind not in ('success','pending','changed','refund','other'):raise ValueError('Unknown rehearsal.')
     key=secrets.token_hex(8)
-    body=dict(mid='FLOWDEMO',orderId='FLOWDEMO1001',txnId='DEMO991',txnAmount='10000.00',
+    body=dict(mid='FLOWDEMO',orderId='FLOWDEMO1001',txnId='DEMO990' if kind=='other' else 'DEMO991',txnAmount='10000.00',
               txnType='SALE',refundAmt='500.00' if kind=='refund' else '0.00',
               resultInfo=dict(resultCode='400' if kind=='pending' else '01',
                               resultStatus='PENDING' if kind=='pending' else 'TXN_SUCCESS'))
